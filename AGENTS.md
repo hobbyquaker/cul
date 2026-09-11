@@ -14,7 +14,8 @@ repo) own all of that.
 The constructor options, `write()` / `cmd()` / `close()` / `parse()`, the `ready` / `data` / `close`
 / `error` events **and the shape of the parsed message objects** (`protocol`, `address`, `device`,
 `rssi`, `data.*`). Downstream projects build MQTT topics out of `protocol`/`address`/field names, so
-renaming a `data` field is a breaking change. Check [ROADMAP.md](ROADMAP.md) before changing output;
+renaming a `data` field is a breaking change. Check the roadmap before changing output (it is kept in
+the maintainer's agents repository, checked out next to this one as `../she-agent/roadmap-items/cul/`);
 breaking changes are collected into one major release with a migration guide, never shipped
 piecemeal — see [MIGRATION.md](MIGRATION.md) for how 1.0.0 did it.
 
@@ -52,7 +53,9 @@ lintfix`). Let a failing lint stop you. Nothing is excluded from either any more
 2. Add `lib/<name>.js` exporting `parse(raw)` and/or `cmd(...)`, register it in `lib/parse.js`
    (`protocol` map and, if the prefix is new, `commands`).
 3. Add tests with real or hand-derived messages, and document the byte layout in a header comment.
-4. Update the coverage tables in README.md and ROADMAP.md, and add a CHANGELOG entry.
+4. Update the coverage tables in README.md and the roadmap's copy of the prefix coverage table,
+   `../she-agent/roadmap-items/cul/roadmap/appendix-prefix-coverage.md` in the maintainer's agents repository, and
+   add a CHANGELOG entry.
 
 ## Releasing
 

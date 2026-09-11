@@ -416,15 +416,14 @@ V 1.66 CSM868
 
 A message whose prefix culfw uses but for which `cul` has no parser yet comes back as
 `{protocol, unknown: true}`. It carries no `data`, so it is easy to log and easy to ignore.
-Kopp FC, CUL_IR, HomeMatic, wM-Bus and the Ventus wind/rain sensors are on the
-[roadmap](ROADMAP.md). Adding a protocol means adding one file to `lib/`; the FHEM sources at
+Kopp FC, CUL_IR, HomeMatic, wM-Bus and the Ventus wind/rain sensors are planned but not
+implemented yet. Adding a protocol means adding one file to `lib/`; the FHEM sources at
 <https://svn.fhem.de/fhem/trunk/fhem/FHEM/> are the reference implementation. Pull requests welcome.
 
 ## Further reading
 
 - [culfw command reference](http://culfw.de/commandref.html)
 - [a-culfw](https://github.com/heliflieger/a-culfw), the maintained culfw fork
-- [ROADMAP.md](ROADMAP.md) — what is planned and why
 - [CHANGELOG.md](CHANGELOG.md)
 
 ## Credits
