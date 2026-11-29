@@ -2,6 +2,15 @@
 
 All notable changes are documented here. This project follows [semantic versioning](https://semver.org).
 
+## 1.0.1
+
+### Fixed
+
+- **TCM97001 telegrams followed by a-culfw's debug output were not parsed** — a-culfw appends sync
+  timing after a semicolon (`sF7A009600B;  432: 9552`), and the frame was refused as
+  "unsupported length". The part after the `;` is ignored now
+  ([#37](https://github.com/hobbyquaker/cul/pull/37), contributed by @Wallmeier — thank you!).
+
 ## 1.0.0
 
 The breaking release. Every change that alters output or requirements, collected into one version —
