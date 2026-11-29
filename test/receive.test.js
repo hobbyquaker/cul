@@ -16,6 +16,15 @@ test('CUL_TCM97001 433 MHz sensors', async (t) => {
         assert.equal(message.rssi, -119.5);
     });
 
+    await t.test('Mebus frame with culfw sync timing suffix', () => {
+        const message = parseMessage('sF7A009600B;  432: 9552');
+        assert.equal(message.protocol, 'TCM97001');
+        assert.equal(message.device, 'Mebus');
+        assert.equal(message.address, '122');
+        assert.equal(message.data.temperature, 0.9);
+        assert.equal(message.rssi, -68.5);
+    });
+
     await t.test('GT_WT_02, identified by its checksum', () => {
         const message = tcm97001.parse('s9F00D76E00A5');
         assert.equal(message.device, 'GT_WT_02');
