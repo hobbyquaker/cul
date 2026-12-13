@@ -32,7 +32,8 @@ follows those names rather than whatever its FHEM module happens to call them.
   and re-exported from `index.js`.
 - `lib/<protocol>.js` — one module per protocol, each exporting `parse(raw)` and/or `cmd(...)`.
   `raw` arrives **without** the trailing RSSI byte, so message length is meaningful. `cmd()` may
-  return an array when a protocol needs several messages (FHT sets the central code first).
+  return an array when a protocol needs several messages. State that belongs to the connection
+  (FHT housecode) is handled in `index.js`, not in the module.
 - `test/*.test.js` — `node:test`, run with `npm test`. `transport.test.js` drives both transports:
   a local `net` server for telnet, `SerialPortMock.binding` for serial.
 

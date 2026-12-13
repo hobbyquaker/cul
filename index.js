@@ -11,6 +11,7 @@ import net from 'node:net';
 import {SerialPort, ReadlineParser} from 'serialport';
 
 import {commands, protocol, parseMessage, resolveProtocol, rssiPattern} from './lib/parse.js';
+import {housecode as fhtHousecode} from './lib/fht.js';
 
 const modes = {
     slowrf: {},
@@ -36,6 +37,8 @@ const defaultOptions = {
     reconnect: 10_000,
     // Open the connection from the constructor. false means open() has to be called
     autoOpen: true,
+    // How long to wait for culfw to answer a query such as `T01` (the FHT housecode)
+    queryTimeout: 1000,
 };
 
 class Cul extends EventEmitter {
@@ -98,6 +101,11 @@ class Cul extends EventEmitter {
         this.initTimer = null;
         this.watchdogTimer = null;
         this.closing = false;
+
+        // The FHT housecode set on this connection: {code, done: Promise}, see fhtSetup()
+        this.fht = null;
+        // A pending query that waits for culfw's answer line: {match: RegExp, resolve}
+        this.query = null;
 
         if (config.signal) {
             if (config.signal.aborted) {
@@ -305,6 +313,13 @@ class Cul extends EventEmitter {
 
     reset() {
         this.connected = false;
+        // The next connection may be a different stick, or the housecode was changed meanwhile
+        this.fht = null;
+        if (this.query) {
+            this.query.resolve(null);
+            this.query = null;
+        }
+
         this.stopWatchdog();
         if (this.initTimer) {
             clearTimeout(this.initTimer);
@@ -450,7 +465,10 @@ class Cul extends EventEmitter {
                 throw new Error('cmd ' + key + ' ' + JSON.stringify(args) + ' failed');
             }
 
-            // A protocol may need more than one message, e.g. FHT sets the central code first
+            if (key === 'fht') {
+                await this.fhtSetup(args[0]);
+            }
+
             for (const line of Array.isArray(message) ? message : [message]) {
                 await this.write(line);
             }
@@ -459,6 +477,82 @@ class Cul extends EventEmitter {
         })();
 
         return withCallback(promise, callback);
+    }
+
+    /**
+     * Make sure culfw uses the given FHT housecode, once per connection.
+     *
+     * Writing `T01<code>` stores the code in culfw's EEPROM and clears its FHT send buffer, which
+     * drops every FHT command still waiting there for its thermostat. So the code is read with `T01`
+     * first and only written when it differs, and not again until the connection is re-established
+     * or another code is asked for.
+     *
+     * @param {string} code 4 hex digits
+     * @returns {Promise<void>}
+     */
+    fhtSetup(code) {
+        const wanted = String(code).toUpperCase();
+        if (this.fht?.code === wanted) {
+            return this.fht.done;
+        }
+
+        const state = {code: wanted};
+        state.done = (async () => {
+            const current = await this.query_('T01', /^[\dA-Fa-f]{4}$/);
+            if (current?.toUpperCase() !== wanted) {
+                await this.write(fhtHousecode(wanted));
+            }
+        })();
+        // A failed attempt is retried with the next command
+        state.done.catch(() => {
+            if (this.fht === state) {
+                this.fht = null;
+            }
+        });
+        this.fht = state;
+        return state.done;
+    }
+
+    /**
+     * Write a command and wait for the answer line matching `match`. The answer is not emitted as
+     * `data`. Resolves with the line, or with null when nothing arrives within `queryTimeout`.
+     *
+     * @param {string} data the command
+     * @param {RegExp} match
+     * @returns {Promise<string|null>}
+     */
+    async query_(data, match) {
+        // One query at a time, culfw answers in order
+        while (this.query) {
+            await this.query.done;
+        }
+
+        let resolve;
+        const done = new Promise((r) => {
+            resolve = r;
+        });
+        const timer = setTimeout(() => finish(null), this.options.queryTimeout);
+        timer.unref?.();
+        const finish = (line) => {
+            clearTimeout(timer);
+            if (this.query === query) {
+                this.query = null;
+            }
+
+            resolve(line);
+        };
+
+        const query = {match, resolve: finish, done};
+        this.query = query;
+
+        try {
+            await this.write(data);
+        } catch (error) {
+            finish(null);
+            throw error;
+        }
+
+        return done;
     }
 
     /**
@@ -473,6 +567,11 @@ class Cul extends EventEmitter {
 
         data = data.toString().trim();
         if (!data) {
+            return;
+        }
+
+        if (this.query?.match.test(data)) {
+            this.query.resolve(data);
             return;
         }
 

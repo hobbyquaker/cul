@@ -89,17 +89,24 @@ test('telnet transport', async (t) => {
 
     await t.test('cmd() writes the built message', async () => {
         const {received, port, stop} = await culServer();
-        const cul = new Cul({connectionMode: 'telnet', host: '127.0.0.1', port, initTimeout: 5, reconnect: false});
+        const cul = new Cul({
+            connectionMode: 'telnet',
+            host: '127.0.0.1',
+            port,
+            initTimeout: 5,
+            queryTimeout: 20,
+            reconnect: false,
+        });
         try {
             await cul.open();
 
             await cul.cmd('FS20', '6C48', '01', 'on');
             await cul.cmd('it', 'A1', 'on');
-            // FHT needs two messages: the central code first, then the command
+            // This server does not answer the housecode query, so the code is set before the frame
             await cul.cmd('FHT', '1234', '0102', 'desired-temp', '21.5');
             await settle();
 
-            assert.deepEqual(received, ['X21', 'F6C480111', 'is000000000FFF', 'T011234', 'T0102412B']);
+            assert.deepEqual(received, ['X21', 'F6C480111', 'is000000000FFF', 'T01', 'T011234', 'T0102412B']);
         } finally {
             await stop(cul);
         }

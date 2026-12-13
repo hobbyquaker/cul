@@ -2,6 +2,41 @@
 
 All notable changes are documented here. This project follows [semantic versioning](https://semver.org).
 
+## 2.0.0-rc.0
+
+FHT commands are reliable now: a temperature is a temperature, and the housecode no longer clears
+culfw's FHT buffer with every command. Both bugs were found by @yasapl while building FHT80b climate
+entities for cul2mqtt ([cul2mqtt#2](https://github.com/hobbyquaker/cul2mqtt/pull/2)) — thank you!
+
+### Breaking
+
+- **FHT: a raw byte has to be written as `0x..`.** The temperature commands (`desired-temp`,
+  `day-temp`, `night-temp`, `windowopen-temp`, `manu-temp`) always take a temperature in °C:
+  `cul.cmd('FHT', '1234', '0102', 'desired-temp', 21)` sets 21 °C. Before, any value that looked like
+  two hex digits was sent as the raw byte, so `21` set 16.5 °C, `10` 8 °C and `30` 24 °C. The rule
+  holds for every FHT command: `mode` takes `AUTO`/`MANU`, the week program `HH:MM`, and a raw byte
+  is written `'0x21'` - a bare `'21'` or `'2A'` is never hex any more. If you sent hex payloads, add
+  the `0x` prefix, or send the temperature.
+- **`fht.cmd()` returns the frame as a string** (`'T0102412A'`) instead of `['T01<code>', frame]`.
+  `fht.housecode(code)` builds the `T01<code>` command. Code that took element `[1]` of the array
+  takes the string; better, send through `cul.cmd('FHT', ...)`, which sets the housecode for you.
+
+### Fixed
+
+- **FHT: every command re-sent the housecode (`T01<code>`)**, and culfw clears its FHT send buffer
+  and writes its EEPROM whenever the housecode is set. A command still waiting for its thermostat
+  (they transmit about every two minutes) was dropped by the next one. `cul.cmd('FHT', ...)` now
+  reads the housecode with `T01` before the first FHT command of a connection, writes it only when it
+  differs, and not again until a reconnect. The answer to the query is not emitted as `data`.
+  Reported by @yasapl in [cul2mqtt#2](https://github.com/hobbyquaker/cul2mqtt/pull/2).
+
+### Added
+
+- FHT `lowtemp-offset` takes whole degrees (1 ... 5) and is decoded when received.
+- The `queryTimeout` option (default 1000 ms): how long to wait for culfw's answer to a query.
+
+Not verified on hardware yet: the FHT changes are tested against a simulated culfw only.
+
 ## 1.0.1
 
 ### Fixed

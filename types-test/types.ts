@@ -8,6 +8,7 @@ const cul = new Cul({
     rssi: true,
     initTimeout: 2000,
     reconnect: 5000,
+    queryTimeout: 1000,
     autoOpen: false,
     signal: new AbortController().signal,
     logger: (...args: any[]) => console.log(...args),
@@ -31,8 +32,8 @@ cul.on('ready', async () => {
     await cul.cmd('it', 'A1', 'on');
     await cul.cmd('somfy', 'A29842', 'up', '0AE3', 'AD');
 
-    // FHT returns two messages
-    const fht = await cul.cmd('FHT', '1234', '0102', 'desired-temp', '21.5');
+    // FHT: the housecode is set once per connection, the frame is returned
+    const fht = await cul.cmd('FHT', '1234', '0102', 'desired-temp', 21.5);
     console.log(fht);
 });
 

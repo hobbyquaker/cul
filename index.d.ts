@@ -39,6 +39,8 @@ declare namespace Cul {
         initTimeout?: number;
         /** reconnect delay in ms, default 10000. `false` or `0` disables reconnecting */
         reconnect?: number | false;
+        /** ms to wait for culfw's answer to a query such as the FHT housecode, default 1000 */
+        queryTimeout?: number;
         /** open the connection from the constructor, default true */
         autoOpen?: boolean;
         /** close the connection when the signal is aborted */

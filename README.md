@@ -94,6 +94,7 @@ await cul.cmd('FS20', '6C48', '01', 'on');
 | `networkTimeout` | `true`         | send keep-alive commands to the telnet server                                               |
 | `initTimeout`    | `2000`         | ms the CUL gets to wake up before the init command is written                               |
 | `reconnect`      | `10000`        | reconnect delay in ms; `false` or `0` disables reconnecting                                 |
+| `queryTimeout`   | `1000`         | ms to wait for culfw's answer to a query, such as the FHT housecode                         |
 | `autoOpen`       | `true`         | open the connection from the constructor; `false` means `open()` has to be called           |
 | `signal`         | -              | an `AbortSignal` that closes the connection                                                 |
 | `logger`         | `console.log`  | function used for the `debug` output                                                        |
@@ -172,6 +173,37 @@ appends the FS20 timer byte:
 ```javascript
 cul.cmd('FS20', '6C48', '01', 'on-for-timer', 30);
 ```
+
+#### FHT80b
+
+`lib/fht.js` exports `cmd(centralCode, device, command, value)`. `centralCode` is the CUL's FHT
+housecode (4 hex digits) that the thermostats are paired with, `device` the thermostat's code in
+ELV notation (4 decimal digits, as shown on the FHT80b).
+
+```javascript
+cul.cmd('FHT', '1234', '0102', 'desired-temp', 21); // 21 °C
+cul.cmd('FHT', '1234', '0102', 'desired-temp', '21.5');
+cul.cmd('FHT', '1234', '0102', 'mode', 'AUTO'); // AUTO or MANU
+cul.cmd('FHT', '1234', '0102', 'mon-from1', '06:00'); // week program, 10 minute steps
+cul.cmd('FHT', '1234', '0102', 'lowtemp-offset', 3); // whole degrees, 1 ... 5
+cul.cmd('FHT', '1234', '0102', 'desired-temp', '0x2a'); // a raw byte
+```
+
+- `desired-temp`, `day-temp`, `night-temp`, `windowopen-temp` and `manu-temp` always take a
+  temperature in °C, rounded to half degrees: `21` is 21 °C.
+- **A raw byte is always written as `0x` and two hex digits.** A bare `21` or `2A` is never read as
+  hex (before 2.0.0, two hex digits were sent as the raw byte, so `21` gave 16.5 °C).
+- The command can also be given as its code, `'41'` or `'0x41'`.
+
+**The housecode is set once per connection.** culfw keeps FHT commands in a buffer until the
+thermostat's next transmission (about every two minutes), and writing the housecode (`T01<code>`)
+stores it in EEPROM and clears that buffer. So `cmd('FHT', ...)` reads the housecode with `T01`
+before the first FHT command on a connection and writes it only when it differs (or when culfw does
+not answer within `queryTimeout`). Further commands with the same code send only their frame; a
+reconnect checks again. `cmd()` resolves with the frame, e.g. `'T0102412A'`.
+
+Used standalone, `fht.cmd()` returns that frame and `fht.housecode(code)` the `T01<code>` command;
+setting the housecode once is then up to you.
 
 #### Intertechno
 
