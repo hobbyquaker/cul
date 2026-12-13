@@ -30,7 +30,14 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      - run: npm publish --provenance --access public
+      # a pre-release version (2.0.0-rc.0) goes to the dist-tag `next`, never to `latest`, so
+      # `npm install cul` keeps resolving the last stable release
+      - name: Publish to npm
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          case "$VERSION" in *-*) TAG=next ;; *) TAG=latest ;; esac
+          echo "publishing $VERSION with dist-tag $TAG"
+          npm publish --provenance --access public --tag "$TAG"
 
   github-release:
     runs-on: ubuntu-latest
@@ -51,4 +58,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
-          gh release create "$TAG" --title "$TAG" --notes-file /tmp/notes.md --verify-tag
+          # a tag with a pre-release identifier (v2.0.0-rc.0) is a GitHub pre-release, not the latest release
+          PRERELEASE=""
+          case "$TAG" in *-*) PRERELEASE="--prerelease" ;; esac
+          gh release create "$TAG" --title "$TAG" --notes-file /tmp/notes.md --verify-tag $PRERELEASE

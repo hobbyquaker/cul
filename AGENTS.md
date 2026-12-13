@@ -62,7 +62,9 @@ lintfix`). Let a failing lint stop you. Nothing is excluded from either any more
 
 Semver. Bump `version` in package.json, add the CHANGELOG section, commit, tag `vX.Y.Z`, push the
 tag — `.github/workflows/release.yml` runs lint + tests, publishes to npm with provenance, and
-creates the GitHub release from `.github/release-notes.mjs` (CHANGELOG section + grouped commits).
+creates the GitHub release from `.github/release-notes.mjs` (CHANGELOG section + grouped commits). A
+version with a pre-release identifier (`2.0.0-rc.0`) goes to the npm dist-tag `next` and becomes a
+GitHub pre-release; `latest` stays on the last stable release.
 
 **Push tags one at a time.** GitHub does not run push-triggered workflows at all when more than
 three tags arrive in one push, so a batch of tags silently produces no releases. If that happens,
