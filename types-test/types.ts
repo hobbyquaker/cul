@@ -44,6 +44,9 @@ cul.on('ready', async () => {
     cul.maxPairStop();
 });
 
+const stacked: Cul = cul.stack({mode: 'MORITZ', maxAddress: '654321'});
+stacked.on('data', (raw, message) => console.log(stacked.stackLevel, message.stackLevel, raw));
+
 cul.on('maxPair', (device) => console.log(device.serial, device.repair));
 
 cul.on('data', (raw: string, message) => {

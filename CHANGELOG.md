@@ -44,11 +44,19 @@ entities for cul2mqtt ([cul2mqtt#2](https://github.com/hobbyquaker/cul2mqtt/pull
   associates a wall thermostat with a radiator valve, as FHEM's `associate` does. Asked for by
   @nolimitek — thank you! `moritz.cmd()` builds the `Zs` frames (`PairPong`, `AddLinkPartner`,
   `RemoveLinkPartner`) standalone. The MAX! receive side these build on was written by @1stsetup.
+- **Stacked transceivers** ([#28](https://github.com/hobbyquaker/cul/issues/28)): a MAX!Cube with
+  a-culfw and extra transceivers, a mapleCUN, stacked CUNs. `cul.stack(options)` returns a `Cul`
+  instance for the next level that shares the connection: its commands get a `*` per level, the
+  lines with that prefix become its `data` events without it, its messages carry `stackLevel`, and
+  it runs its own init (mode, ...) after every (re)connect. Built from FHEM's `STACKABLE_CC`, since
+  no capture from a real stack exists. Nothing changes for a connection without stacked instances.
+  Asked for by @fishbone222, seconded by @maumi — thank you!
 - FHT `lowtemp-offset` takes whole degrees (1 ... 5) and is decoded when received.
 - The `queryTimeout` option (default 1000 ms): how long to wait for culfw's answer to a query.
 
 Not verified on hardware yet: the FHT changes are tested against a simulated culfw, the MAX! frames
-against the encoding of FHEM's `14_CUL_MAX.pm` and `10_MAX.pm`. Reports from real devices are very
+against the encoding of FHEM's `14_CUL_MAX.pm` and `10_MAX.pm`, the stacking against FHEM's
+`STACKABLE_CC` wire format. Reports from real devices are very
 welcome.
 
 ## 1.0.1

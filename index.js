@@ -42,11 +42,26 @@ const defaultOptions = {
     queryTimeout: 1000,
 };
 
+// The options key that hands the parent to a stacked instance, see Cul#stack()
+const PARENT = Symbol('parent');
+
 class Cul extends EventEmitter {
     constructor(options = {}) {
         super();
 
+        const parent = options[PARENT] || null;
         const config = {...defaultOptions, ...options};
+        delete config[PARENT];
+        if (parent) {
+            // A stacked transceiver talks through its parent: no connection, no reconnect of its own,
+            // and the stick is awake already
+            config.connectionMode = parent.options.connectionMode;
+            config.host = parent.options.host;
+            config.reconnect = false;
+            config.initTimeout = options.initTimeout ?? 0;
+            config.logger = options.logger || parent.options.logger;
+        }
+
         config.logger = config.logger || console.log;
 
         if (!modes[String(config.mode).toLowerCase()]) {
@@ -105,6 +120,12 @@ class Cul extends EventEmitter {
         this.options = config;
         this.connected = false;
 
+        // Stacked transceivers (STACKABLE_CC): every level adds one `*` to what it writes, and
+        // receives the lines that carry it
+        this.parent = parent;
+        this.stackLevel = parent ? parent.stackLevel + 1 : 0;
+        this.child = null;
+
         this.transport = null;
         this.reconnectTimer = null;
         this.initTimer = null;
@@ -143,6 +164,20 @@ class Cul extends EventEmitter {
      * @returns {Promise<void>}
      */
     open() {
+        if (this.parent) {
+            if (this.connected) {
+                return Promise.resolve();
+            }
+
+            this.closing = false;
+            const ready = this.once_('ready');
+            if (this.parent.connected) {
+                this.attach();
+            }
+
+            return ready;
+        }
+
         if (this.transport) {
             return this.connected ? Promise.resolve() : this.once_('ready');
         }
@@ -272,6 +307,55 @@ class Cul extends EventEmitter {
     ready() {
         this.connected = true;
         this.emit('ready');
+        this.child?.attach();
+    }
+
+    /**
+     * Add a transceiver stacked on this one (a MAX!Cube or mapleCUN with several transceivers, FHEM's
+     * STACKABLE_CC). It shares this instance's connection: what it writes gets one more `*` in front,
+     * and the lines that start with `*` are handed to it without the prefix. It runs its own init
+     * whenever this instance becomes ready, and closes with it. One stacked instance per level.
+     *
+     * @param {object} [options] the options of the stacked transceiver (`mode`, `init`, `rssi`,
+     *     `parse`, `maxAddress`, ...); the connection options are taken from this instance
+     * @returns {Cul}
+     */
+    stack(options = {}) {
+        if (this.child) {
+            throw new Error('there is a stacked CUL on this one already');
+        }
+
+        const child = new Cul({...options, autoOpen: false, [PARENT]: this});
+        this.child = child;
+        if (options.autoOpen ?? true) {
+            queueMicrotask(() => {
+                if (!child.closing && !child.connected) {
+                    child.open().catch((error) => child.emit('error', error));
+                }
+            });
+        }
+
+        return child;
+    }
+
+    /** A stacked instance: the parent is ready, run our own init */
+    attach() {
+        if (this.closing || this.transport) {
+            return;
+        }
+
+        this.transport = this.parent;
+        this.initialise();
+    }
+
+    /** A stacked instance: the parent's connection is gone */
+    detach() {
+        if (!this.transport) {
+            return;
+        }
+
+        this.reset();
+        this.emit('close');
     }
 
     startWatchdog() {
@@ -329,6 +413,7 @@ class Cul extends EventEmitter {
     }
 
     reset() {
+        this.child?.detach();
         this.connected = false;
         // The next connection may be a different stick, or the housecode was changed meanwhile
         this.fht = null;
@@ -370,6 +455,19 @@ class Cul extends EventEmitter {
         const promise = (async () => {
             this.closing = true;
             this.maxPairStop();
+
+            if (this.parent) {
+                if (this.options.init && this.stopCmd && this.connected) {
+                    await this.write(this.stopCmd).catch(() => {});
+                }
+
+                this.detach();
+                if (this.parent.child === this) {
+                    this.parent.child = null;
+                }
+
+                return;
+            }
 
             if (this.reconnectTimer) {
                 clearTimeout(this.reconnectTimer);
@@ -429,6 +527,12 @@ class Cul extends EventEmitter {
             const transport = this.transport;
             if (!transport) {
                 reject(new Error('not connected'));
+                return;
+            }
+
+            if (this.parent) {
+                // The parent adds its own prefix and writes
+                this.parent.write('*' + data).then(resolve, reject);
                 return;
             }
 
@@ -685,12 +789,21 @@ class Cul extends EventEmitter {
             return;
         }
 
+        if (this.child && data.startsWith('*')) {
+            this.child.parse(data.slice(1));
+            return;
+        }
+
         if (this.query?.match.test(data)) {
             this.query.resolve(data);
             return;
         }
 
         const message = this.options.parse ? parseMessage(data, this.options.rssi) : {};
+        if (this.stackLevel > 0) {
+            message.stackLevel = this.stackLevel;
+        }
+
         this.emit('data', data, message);
 
         if (message.protocol === 'MORITZ' && message.data?.msgType === 'PairPing') {

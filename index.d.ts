@@ -63,6 +63,8 @@ declare namespace Cul {
         device?: string;
         /** signal strength in dBm */
         rssi?: number;
+        /** set on the messages of a stacked transceiver: 1, 2, ... */
+        stackLevel?: number;
         /** true for a prefix culfw uses that has no parser yet; there is no `data` then */
         unknown?: boolean;
         /** the parsed values, protocol specific */
@@ -152,6 +154,29 @@ declare class Cul extends EventEmitter {
      * Rejects when the protocol is unknown or the arguments do not produce a message.
      */
     cmd(name: string, ...args: any[]): Promise<string | string[]>;
+
+    /** 0 for the base instance, 1, 2, ... for stacked transceivers */
+    readonly stackLevel: number;
+
+    /**
+     * Add a transceiver stacked on this one (`*` prefix per level), sharing this connection.
+     * Opens it unless `autoOpen` is false.
+     */
+    stack(
+        options?: Omit<
+            Cul.Options,
+            | 'connectionMode'
+            | 'serialport'
+            | 'baudrate'
+            | 'host'
+            | 'port'
+            | 'reconnect'
+            | 'coc'
+            | 'scc'
+            | 'binding'
+            | 'networkTimeout'
+        >,
+    ): Cul;
 
     /** Open a MAX! pairing window, default 60 s. Resolves with the devices paired in it */
     maxPair(options?: {timeout?: number}): Promise<Cul.MaxPairedDevice[]>;

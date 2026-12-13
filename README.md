@@ -122,6 +122,9 @@ All of these return a promise and also accept an optional node style callback.
   or the arguments do not produce a valid message
 - **parse(raw)**
   parse a message and emit `data`. Normally called internally
+- **stack(options)**
+  add a transceiver stacked on this one, sharing its connection; returns its own `Cul` instance. See
+  "Stacked transceivers" below
 - **maxPair({timeout})**
   open a MAX! pairing window (default 60 s); resolves with the devices paired in it when it closes.
   See "MAX!" below
@@ -141,6 +144,37 @@ parseMessage('F6C480011E5');
 
 `commands`, `protocol`, `resolveProtocol` and `rssiPattern` are exported too, and the individual
 protocol modules stay importable as `cul/lib/fs20.js` and so on.
+
+## Stacked transceivers
+
+Several transceivers behind one serial or telnet connection - a MAX!Cube flashed with a-culfw and
+extra transceivers, a mapleCUN, stacked CUNs - are addressed with a `*` per stack level: a command
+for the second transceiver is written as `*F6C480111`, and what it receives arrives as
+`*F6C480011E5`. This follows FHEM's `STACKABLE_CC`.
+
+Each level gets its own `Cul` instance with its own options, its own `write()` / `cmd()` and its own
+`data` events, created with `stack()` on the level below:
+
+```javascript
+const cul = new Cul({connectionMode: 'telnet', host: '192.0.2.10'}); // SlowRF on the first transceiver
+const max = cul.stack({mode: 'MORITZ', maxAddress: '123456'}); // the second, prefix *
+const third = max.stack({mode: 'SlowRF'}); // the third, prefix **
+
+max.on('data', (raw, message) => console.log(message.stackLevel, raw)); // 1, without the *
+await max.cmd('MORITZ', 'AddLinkPartner', {dst: '0a1b2c', partner: '0d0e0f', partnerType: 1});
+```
+
+- The base instance owns the connection and reconnects it. A stacked instance runs its own init
+  (`X21`, the mode command, ...) every time the level below becomes ready, and emits `close` when
+  the connection drops. `initTimeout` defaults to 0 for a stacked instance.
+- `stack()` opens the new instance unless `autoOpen: false` is given; `close()` on it sends its stop
+  command and detaches it, the connection stays open. Closing the base closes every level.
+- Messages of a stacked instance carry `stackLevel` (1, 2, ...), `cul.stackLevel` tells the level of
+  an instance. One stacked instance per level.
+- Lines with a `*` arrive on the base unchanged as long as nothing is stacked on it.
+
+Not verified on hardware yet: nobody has posted a capture from a stack, this is built from FHEM's
+`00_CUL.pm` and `16_STACKABLE_CC.pm`.
 
 ## Events
 
@@ -305,6 +339,7 @@ cul.cmd('uniroll', '1234', 0, 'up'); // group, device, up / down / stop
 The second argument of the `data` event is an object representation of the message:
 
 - **protocol** - `FS20`, `EM`, `HMS`, `WS`, `FHT`, `FHTTK`, `TX`, `MORITZ`, ...
+- **stackLevel** - only on a stacked transceiver's messages: 1, 2, ...
 - **address** - unique address within the protocol
 - **device** - device type name
 - **rssi** - signal strength in dBm (only when the `rssi` option is enabled and the message is an RF
