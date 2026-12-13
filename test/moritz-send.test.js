@@ -163,6 +163,18 @@ test('MAX! pairing', async (t) => {
         await cul.close();
     });
 
+    await t.test('a truncated PairPing is answered without throwing', async () => {
+        const {cul, sent, receive} = await maxCul('/dev/max6', {maxAddress: '123456'});
+        const paired = [];
+        cul.on('maxPair', (device) => paired.push(device));
+        receive('Z0A0004000A1B2C12345600');
+        await settle();
+        assert.deepEqual(sent().slice(3), ['Zs0b0100011234560a1b2c0000']);
+        assert.equal(paired[0].serial, '');
+        assert.equal(paired[0].firmware, '');
+        await cul.close();
+    });
+
     await t.test('without maxAddress nothing is answered and maxPair() rejects', async () => {
         const {cul, sent, receive} = await maxCul('/dev/max3');
         await assert.rejects(() => cul.maxPair(), /maxAddress/);

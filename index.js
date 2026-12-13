@@ -673,8 +673,8 @@ class Cul extends EventEmitter {
             address: message.address,
             device: moritzDeviceTypes[data.type] ?? data.type,
             // The serial is ASCII, culfw sends it as hex
-            serial: Buffer.from(data.serial, 'hex').toString('latin1'),
-            firmware: Math.floor(data.firmware / 16) + '.' + (data.firmware % 16),
+            serial: Buffer.from(data.serial || '', 'hex').toString('latin1'),
+            firmware: data.firmware === null ? '' : Math.floor(data.firmware / 16) + '.' + (data.firmware % 16),
             testresult: data.testresult,
             repair,
             base,
