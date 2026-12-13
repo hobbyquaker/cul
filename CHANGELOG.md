@@ -4,9 +4,10 @@ All notable changes are documented here. This project follows [semantic versioni
 
 ## 2.0.0-rc.0
 
-FHT commands are reliable now: a temperature is a temperature, and the housecode no longer clears
-culfw's FHT buffer with every command. Both bugs were found by @yasapl while building FHT80b climate
-entities for cul2mqtt ([cul2mqtt#2](https://github.com/hobbyquaker/cul2mqtt/pull/2)) — thank you!
+The first release candidate of 2.0.0. FHT commands are reliable now - a temperature is a
+temperature, and the housecode no longer clears culfw's FHT buffer with every command - and `cul`
+learns to send to MAX! devices (pairing, link partners) and to talk to stacked transceivers. The
+breaking change is limited to FHT values, see **[MIGRATION.md](MIGRATION.md)**.
 
 ### Breaking
 
@@ -16,7 +17,8 @@ entities for cul2mqtt ([cul2mqtt#2](https://github.com/hobbyquaker/cul2mqtt/pull
   two hex digits was sent as the raw byte, so `21` set 16.5 °C, `10` 8 °C and `30` 24 °C. The rule
   holds for every FHT command: `mode` takes `AUTO`/`MANU`, the week program `HH:MM`, and a raw byte
   is written `'0x21'` - a bare `'21'` or `'2A'` is never hex any more. If you sent hex payloads, add
-  the `0x` prefix, or send the temperature.
+  the `0x` prefix, or send the temperature. Found by @yasapl in
+  [cul2mqtt#2](https://github.com/hobbyquaker/cul2mqtt/pull/2) — thank you!
 - **`fht.cmd()` returns the frame as a string** (`'T0102412A'`) instead of `['T01<code>', frame]`.
   `fht.housecode(code)` builds the `T01<code>` command. Code that took element `[1]` of the array
   takes the string; better, send through `cul.cmd('FHT', ...)`, which sets the housecode for you.
@@ -28,7 +30,7 @@ entities for cul2mqtt ([cul2mqtt#2](https://github.com/hobbyquaker/cul2mqtt/pull
   (they transmit about every two minutes) was dropped by the next one. `cul.cmd('FHT', ...)` now
   reads the housecode with `T01` before the first FHT command of a connection, writes it only when it
   differs, and not again until a reconnect. The answer to the query is not emitted as `data`.
-  Reported by @yasapl in [cul2mqtt#2](https://github.com/hobbyquaker/cul2mqtt/pull/2).
+  Reported by @yasapl in [cul2mqtt#2](https://github.com/hobbyquaker/cul2mqtt/pull/2) — thank you!
 
 ### Added
 
@@ -56,8 +58,12 @@ entities for cul2mqtt ([cul2mqtt#2](https://github.com/hobbyquaker/cul2mqtt/pull
 
 Not verified on hardware yet: the FHT changes are tested against a simulated culfw, the MAX! frames
 against the encoding of FHEM's `14_CUL_MAX.pm` and `10_MAX.pm`, the stacking against FHEM's
-`STACKABLE_CC` wire format. Reports from real devices are very
-welcome.
+`STACKABLE_CC` wire format. Reports from real devices are very welcome.
+
+Thanks to @yasapl, who found both FHT bugs while building FHT80b climate entities for cul2mqtt
+([cul2mqtt#2](https://github.com/hobbyquaker/cul2mqtt/pull/2)), to @larsmathuseck, @Menne01,
+@nolimitek, @fishbone222 and @maumi for asking for and describing MAX! pairing, link partners and
+stacked transceivers, and to @1stsetup for the MAX! receive side all of this builds on.
 
 ## 1.0.1
 

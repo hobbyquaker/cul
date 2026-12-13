@@ -1,3 +1,38 @@
+# Migrating from 1.x to 2.0.0
+
+Only FHT commands change. Nothing else needs touching; MAX! send and stacked transceivers are new.
+
+## FHT values: a raw byte is written `0x..`
+
+```js
+// 1.x: two hex digits were the raw byte, so this set 16.5 °C
+cul.cmd('FHT', '1234', '0102', 'desired-temp', '21');
+
+// 2.0.0: a temperature is a temperature
+cul.cmd('FHT', '1234', '0102', 'desired-temp', 21); // 21 °C
+cul.cmd('FHT', '1234', '0102', 'desired-temp', '0x21'); // the raw byte 0x21, 16.5 °C
+```
+
+The same holds for every FHT command: `mode` takes `AUTO` / `MANU`, the week program `HH:MM`,
+`lowtemp-offset` whole degrees, and a raw byte is always `0x` plus two hex digits. A bare `'2A'` is
+rejected.
+
+## `fht.cmd()` returns the frame
+
+```js
+import * as fht from 'cul/lib/fht.js';
+
+// 1.x
+const [setCentral, frame] = fht.cmd('1234', '0102', 'desired-temp', '21.5');
+
+// 2.0.0
+const frame = fht.cmd('1234', '0102', 'desired-temp', 21.5); // 'T0102412B'
+const setCentral = fht.housecode('1234'); // 'T011234' - send it once, not before every frame
+```
+
+`cul.cmd('FHT', ...)` sets the housecode itself, once per connection, and resolves with the frame
+instead of the array.
+
 # Migrating from 0.x to 1.0.0
 
 1.0.0 collects every breaking change that had piled up since 0.17. Everything here is mechanical -
