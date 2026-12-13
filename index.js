@@ -12,6 +12,7 @@ import {SerialPort, ReadlineParser} from 'serialport';
 
 import {commands, protocol, parseMessage, resolveProtocol, rssiPattern} from './lib/parse.js';
 import {housecode as fhtHousecode} from './lib/fht.js';
+import {deviceTypes as moritzDeviceTypes} from './lib/moritz.js';
 
 const modes = {
     slowrf: {},
@@ -67,6 +68,14 @@ class Cul extends EventEmitter {
             throw new Error('no host defined');
         }
 
+        if (config.maxAddress !== undefined) {
+            if (!/^[\dA-Fa-f]{6}$/.test(String(config.maxAddress))) {
+                throw new Error('maxAddress "' + config.maxAddress + '" is not 6 hex digits');
+            }
+
+            config.maxAddress = String(config.maxAddress).toLowerCase();
+        }
+
         if (config.coc) {
             config.baudrate = config.baudrate || 38_400;
             config.serialport = config.serialport || '/dev/ttyACM0';
@@ -106,6 +115,9 @@ class Cul extends EventEmitter {
         this.fht = null;
         // A pending query that waits for culfw's answer line: {match: RegExp, resolve}
         this.query = null;
+        // MAX!: the message counter of frames we send, and the pairing window, see maxPair()
+        this.maxCount = 0;
+        this.maxPairing = null;
 
         if (config.signal) {
             if (config.signal.aborted) {
@@ -245,6 +257,11 @@ class Cul extends EventEmitter {
                     await this.write(this.modeCmd);
                 }
 
+                // MAX!: let culfw acknowledge the frames sent to our base address (culfw >= 1.52)
+                if (this.modeCmd === modes.moritz.start && options.maxAddress) {
+                    await this.write('Za' + options.maxAddress);
+                }
+
                 this.ready();
             } catch (error) {
                 this.handleError(error);
@@ -352,6 +369,7 @@ class Cul extends EventEmitter {
     close(callback) {
         const promise = (async () => {
             this.closing = true;
+            this.maxPairStop();
 
             if (this.reconnectTimer) {
                 clearTimeout(this.reconnectTimer);
@@ -460,6 +478,11 @@ class Cul extends EventEmitter {
                 throw new Error('cmd ' + key + ' not implemented');
             }
 
+            if (key === 'moritz') {
+                // Sent from our base address, with our message counter, unless given
+                args[1] = {src: this.options.maxAddress, msgcnt: this.nextMaxCount(), ...args[1]};
+            }
+
             const message = module.cmd(...args);
             if (!message) {
                 throw new Error('cmd ' + key + ' ' + JSON.stringify(args) + ' failed');
@@ -477,6 +500,98 @@ class Cul extends EventEmitter {
         })();
 
         return withCallback(promise, callback);
+    }
+
+    /** @returns {number} the next MAX! message counter, 0 ... 255 */
+    nextMaxCount() {
+        this.maxCount = (this.maxCount + 1) & 0xff;
+        return this.maxCount;
+    }
+
+    /**
+     * Open a MAX! pairing window: a device in pairing mode that sends a `PairPing` to anyone is
+     * answered with a `PairPong` from `maxAddress` and becomes paired to it. Needs `maxAddress`.
+     * Calling it again while a window is open restarts the timeout.
+     *
+     * @param {object} [options]
+     * @param {number} [options.timeout] ms the window stays open, default 60000
+     * @returns {Promise<object[]>} resolves when the window closes, with the devices paired in it
+     */
+    maxPair({timeout = 60_000} = {}) {
+        if (!this.options.maxAddress) {
+            return Promise.reject(new Error('MAX! pairing needs the maxAddress option'));
+        }
+
+        if (this.maxPairing) {
+            clearTimeout(this.maxPairing.timer);
+        } else {
+            let resolve;
+            const done = new Promise((r) => {
+                resolve = r;
+            });
+            this.maxPairing = {devices: [], resolve, done};
+        }
+
+        this.maxPairing.timer = setTimeout(() => this.maxPairStop(), timeout);
+        this.maxPairing.timer.unref?.();
+        return this.maxPairing.done;
+    }
+
+    /** Close the MAX! pairing window early */
+    maxPairStop() {
+        const pairing = this.maxPairing;
+        if (!pairing) {
+            return;
+        }
+
+        clearTimeout(pairing.timer);
+        this.maxPairing = null;
+        pairing.resolve(pairing.devices);
+    }
+
+    /**
+     * Answer a MAX! `PairPing` the way FHEM's CUL_MAX does. The destination tells the two variants
+     * apart: `000000` is a device that can be paired to anyone - answered only while the pairing
+     * window is open; our own address is one of ours that lost its pairing state (battery change) -
+     * always answered. A device that pings another base is left alone.
+     *
+     * @param {object} message the parsed PairPing
+     */
+    maxPairPing(message) {
+        const base = this.options.maxAddress;
+        const {data} = message;
+        const repair = data.dst === base;
+        if (!base || (data.dst !== '000000' && !repair) || (!repair && !this.maxPairing)) {
+            return;
+        }
+
+        const device = {
+            address: message.address,
+            device: moritzDeviceTypes[data.type] ?? data.type,
+            // The serial is ASCII, culfw sends it as hex
+            serial: Buffer.from(data.serial, 'hex').toString('latin1'),
+            firmware: Math.floor(data.firmware / 16) + '.' + (data.firmware % 16),
+            testresult: data.testresult,
+            repair,
+            base,
+        };
+
+        this.cmd('MORITZ', 'PairPong', {dst: message.address}).then(
+            () => {
+                const pairing = this.maxPairing;
+                if (pairing) {
+                    // The device repeats its PairPing until it hears the PairPong, report it once
+                    if (pairing.devices.some((known) => known.address === device.address)) {
+                        return;
+                    }
+
+                    pairing.devices.push(device);
+                }
+
+                this.emit('maxPair', device);
+            },
+            (error) => this.emit('error', error),
+        );
     }
 
     /**
@@ -577,6 +692,10 @@ class Cul extends EventEmitter {
 
         const message = this.options.parse ? parseMessage(data, this.options.rssi) : {};
         this.emit('data', data, message);
+
+        if (message.protocol === 'MORITZ' && message.data?.msgType === 'PairPing') {
+            this.maxPairPing(message);
+        }
     }
 }
 

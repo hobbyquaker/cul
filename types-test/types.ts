@@ -9,6 +9,7 @@ const cul = new Cul({
     initTimeout: 2000,
     reconnect: 5000,
     queryTimeout: 1000,
+    maxAddress: '123456',
     autoOpen: false,
     signal: new AbortController().signal,
     logger: (...args: any[]) => console.log(...args),
@@ -35,7 +36,15 @@ cul.on('ready', async () => {
     // FHT: the housecode is set once per connection, the frame is returned
     const fht = await cul.cmd('FHT', '1234', '0102', 'desired-temp', 21.5);
     console.log(fht);
+
+    // MAX! link partners
+    await cul.cmd('MORITZ', 'AddLinkPartner', {dst: '0a1b2c', partner: '0d0e0f', partnerType: 'HeatingThermostat'});
+    const paired: Cul.MaxPairedDevice[] = await cul.maxPair({timeout: 60_000});
+    console.log(paired.map((device) => device.address));
+    cul.maxPairStop();
 });
+
+cul.on('maxPair', (device) => console.log(device.serial, device.repair));
 
 cul.on('data', (raw: string, message) => {
     const protocolName: string | undefined = message.protocol;

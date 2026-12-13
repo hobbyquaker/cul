@@ -32,10 +32,24 @@ entities for cul2mqtt ([cul2mqtt#2](https://github.com/hobbyquaker/cul2mqtt/pull
 
 ### Added
 
+- **MAX! pairing** ([#18](https://github.com/hobbyquaker/cul/issues/18)). With the new `maxAddress`
+  option (the CUL's own base address) `cul` answers a `PairPing` with a `PairPong` the way FHEM's
+  CUL_MAX does: a new device only inside a `maxPair({timeout})` window, a device that re-pairs to our
+  address always, one that pings another base never. Each answered device is reported as a
+  `maxPair` event (`address`, `device`, `serial`, `firmware`, `repair`, `base`). In `MORITZ` mode
+  `Za<maxAddress>` is sent on connect so that culfw acknowledges frames to that address. Asked for by
+  @larsmathuseck, who also pointed at the missing PairPong, and again by @Menne01 — thank you both!
+- **MAX! link partners** ([#31](https://github.com/hobbyquaker/cul/issues/31)):
+  `cul.cmd('MORITZ', 'AddLinkPartner' | 'RemoveLinkPartner', {dst, partner, partnerType})`
+  associates a wall thermostat with a radiator valve, as FHEM's `associate` does. Asked for by
+  @nolimitek — thank you! `moritz.cmd()` builds the `Zs` frames (`PairPong`, `AddLinkPartner`,
+  `RemoveLinkPartner`) standalone. The MAX! receive side these build on was written by @1stsetup.
 - FHT `lowtemp-offset` takes whole degrees (1 ... 5) and is decoded when received.
 - The `queryTimeout` option (default 1000 ms): how long to wait for culfw's answer to a query.
 
-Not verified on hardware yet: the FHT changes are tested against a simulated culfw only.
+Not verified on hardware yet: the FHT changes are tested against a simulated culfw, the MAX! frames
+against the encoding of FHEM's `14_CUL_MAX.pm` and `10_MAX.pm`. Reports from real devices are very
+welcome.
 
 ## 1.0.1
 

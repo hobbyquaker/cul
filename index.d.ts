@@ -39,6 +39,8 @@ declare namespace Cul {
         initTimeout?: number;
         /** reconnect delay in ms, default 10000. `false` or `0` disables reconnecting */
         reconnect?: number | false;
+        /** MAX!: the base address of this CUL, 6 hex digits; needed for pairing and sending */
+        maxAddress?: string;
         /** ms to wait for culfw's answer to a query such as the FHT housecode, default 1000 */
         queryTimeout?: number;
         /** open the connection from the constructor, default true */
@@ -84,6 +86,21 @@ declare namespace Cul {
         [key: string]: any;
     }
 
+    /** A MAX! device that was answered with a PairPong */
+    interface MaxPairedDevice {
+        address: string;
+        /** `HeatingThermostat`, `WallMountedThermostat`, `ShutterContact`, ... or the type number */
+        device: string | number;
+        serial: string;
+        /** e.g. `1.0` */
+        firmware: string;
+        testresult: number;
+        /** true when the device pinged our own address, i.e. was paired with us already */
+        repair: boolean;
+        /** the base address it was paired to */
+        base: string;
+    }
+
     interface Events {
         /** connection established and, unless `init` is false, data reporting enabled */
         ready: () => void;
@@ -91,6 +108,8 @@ declare namespace Cul {
         close: () => void;
         /** a message was received */
         data: (raw: string, message: Message) => void;
+        /** a MAX! device was answered with a PairPong */
+        maxPair: (device: MaxPairedDevice) => void;
         /** the transport reported an error */
         error: (error: Error) => void;
     }
@@ -133,6 +152,11 @@ declare class Cul extends EventEmitter {
      * Rejects when the protocol is unknown or the arguments do not produce a message.
      */
     cmd(name: string, ...args: any[]): Promise<string | string[]>;
+
+    /** Open a MAX! pairing window, default 60 s. Resolves with the devices paired in it */
+    maxPair(options?: {timeout?: number}): Promise<Cul.MaxPairedDevice[]>;
+    /** Close the MAX! pairing window early */
+    maxPairStop(): void;
 
     /** Parse a message and emit `data`. Normally called internally */
     parse(data: string): void;

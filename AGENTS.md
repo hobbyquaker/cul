@@ -73,8 +73,8 @@ the "Latest" marker with `gh release edit <newest> --latest` if needed.
 
 ## Known weak spots
 
-- MAX! send is not implemented: `PairPing` is parsed but never answered with a `PairPong`, so
-  thermostats cannot be paired (#18), and link partners cannot be sent (#31). Tracked for 1.1.0.
+- MAX! send covers pairing (`PairPong`) and link partners only, built from FHEM's source and not
+  verified on hardware; set-temperature and the configuration commands are not implemented.
 - Stacked CUNs (#28) need a routing layer above the parser, not a parser change.
 - `lib/moritz.js` keeps a module-level `seen_devices` map shared across all `Cul` instances.
 - Several parsers are unverified against real hardware — the README table marks what is tested.

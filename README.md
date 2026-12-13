@@ -94,6 +94,7 @@ await cul.cmd('FS20', '6C48', '01', 'on');
 | `networkTimeout` | `true`         | send keep-alive commands to the telnet server                                               |
 | `initTimeout`    | `2000`         | ms the CUL gets to wake up before the init command is written                               |
 | `reconnect`      | `10000`        | reconnect delay in ms; `false` or `0` disables reconnecting                                 |
+| `maxAddress`     | -              | MAX!: the base address of this CUL, 6 hex digits; needed for pairing and sending            |
 | `queryTimeout`   | `1000`         | ms to wait for culfw's answer to a query, such as the FHT housecode                         |
 | `autoOpen`       | `true`         | open the connection from the constructor; `false` means `open()` has to be called           |
 | `signal`         | -              | an `AbortSignal` that closes the connection                                                 |
@@ -121,6 +122,11 @@ All of these return a promise and also accept an optional node style callback.
   or the arguments do not produce a valid message
 - **parse(raw)**
   parse a message and emit `data`. Normally called internally
+- **maxPair({timeout})**
+  open a MAX! pairing window (default 60 s); resolves with the devices paired in it when it closes.
+  See "MAX!" below
+- **maxPairStop()**
+  close the pairing window early (synchronous)
 
 `cul.connected` is `true` between `ready` and `close`.
 
@@ -143,6 +149,8 @@ protocol modules stay importable as `cul/lib/fs20.js` and so on.
 - **close** - connection closed
 - **data(raw, message)** - a message was received. `raw` is the string from the CUL, `message` the
   parsed object (see "Data parsing")
+- **maxPair(device)** - a MAX! device was answered with a `PairPong`:
+  `{address, device, serial, firmware, testresult, repair, base}`
 - **error(exception)** - the serial port or the TCP connection reported an error. `cul` keeps
   reconnecting unless `reconnect` is disabled
 
@@ -156,7 +164,8 @@ cul.write('F6C480111');
 
 ### Predefined commands
 
-Implemented for FS20, FHT, Intertechno, Somfy RTS, Hoermann and UNIRoll.
+Implemented for FS20, FHT, MAX! (pairing and link partners), Intertechno, Somfy RTS, Hoermann and
+UNIRoll.
 
 #### FS20
 
@@ -204,6 +213,47 @@ reconnect checks again. `cmd()` resolves with the frame, e.g. `'T0102412A'`.
 
 Used standalone, `fht.cmd()` returns that frame and `fht.housecode(code)` the `T01<code>` command;
 setting the housecode once is then up to you.
+
+#### MAX!
+
+MAX! devices only act on frames from the base they are paired with, so a CUL that sends needs a base
+address of its own: the `maxAddress` option (6 hex digits) in `MORITZ` mode. On connect `cul` sends
+`Za<maxAddress>` after `Zr`, so that culfw acknowledges the frames addressed to it (culfw >= 1.52).
+Devices that were paired with FHEM's CUL_MAX keep working when you use its address (FHEM's default is
+`123456`).
+
+```javascript
+const max = new Cul({serialport: '/dev/ttyACM0', mode: 'MORITZ', maxAddress: '123456'});
+
+max.on('maxPair', (device) => console.log('paired', device.address, device.device, device.serial));
+await max.maxPair({timeout: 60_000}); // now press the pairing button on the device
+```
+
+**Pairing** follows FHEM's CUL_MAX. A device in pairing mode sends `PairPing`s:
+
+- to `000000` (a new or factory reset device): answered with a `PairPong` only while a `maxPair()`
+  window is open;
+- to `maxAddress` (one of ours that lost its state, e.g. after a battery change): always answered.
+  Such a re-pair only works if the device is still paired with us - a device paired with another
+  base has to be factory reset first;
+- to any other base: left alone.
+
+**Link partners** associate devices with each other, e.g. a wall thermostat with a radiator valve
+(FHEM's `associate` / `deassociate`). Send it in both directions:
+
+```javascript
+await max.cmd('MORITZ', 'AddLinkPartner', {dst: '0a1b2c', partner: '0d0e0f', partnerType: 'HeatingThermostat'});
+await max.cmd('MORITZ', 'AddLinkPartner', {dst: '0d0e0f', partner: '0a1b2c', partnerType: 'WallMountedThermostat'});
+await max.cmd('MORITZ', 'RemoveLinkPartner', {dst: '0a1b2c', partner: '0d0e0f', partnerType: 'HeatingThermostat'});
+```
+
+`partnerType` is a name from `deviceTypes` in `cul/lib/moritz.js` or its number. `cmd()` sends from
+`maxAddress` and counts the message counter; `src`, `msgcnt` and `groupId` can be given to override
+them. `moritz.cmd(command, {src, dst, ...})` builds the `Zs` frame standalone. Battery powered devices
+listen only briefly: a ShutterContact, for example, has to be woken with its button. Set-temperature and
+the other MAX! commands are not implemented yet.
+
+Not verified on hardware yet: the frames are built and tested the way FHEM builds them.
 
 #### Intertechno
 
