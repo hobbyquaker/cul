@@ -636,8 +636,8 @@ class Cul extends EventEmitter {
             this.maxPairing = {devices: [], resolve, done};
         }
 
+        // Not unref'd: whoever awaits the window should not see the process exit under them
         this.maxPairing.timer = setTimeout(() => this.maxPairStop(), timeout);
-        this.maxPairing.timer.unref?.();
         return this.maxPairing.done;
     }
 
