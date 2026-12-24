@@ -2,9 +2,9 @@
 
 All notable changes are documented here. This project follows [semantic versioning](https://semver.org).
 
-## 2.0.0-rc.1
+## 2.0.0
 
-The first published release candidate of 2.0.0 (the rc.0 tag never reached npm: its release run failed on a test, fixed since). FHT commands are reliable now - a temperature is a
+Unchanged from 2.0.0-rc.1. FHT commands are reliable now - a temperature is a
 temperature, and the housecode no longer clears culfw's FHT buffer with every command - and `cul`
 learns to send to MAX! devices (pairing, link partners) and to talk to stacked transceivers. The
 breaking change is limited to FHT values, see **[MIGRATION.md](MIGRATION.md)**.
